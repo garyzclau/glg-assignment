@@ -195,7 +195,12 @@ export class OrdersController extends Controller {
     */
   public async createOrder(req: Request, res: Response): Promise<void> {
     try {
-      const { userId, referenceId, items } = req.body;
+      const { userId, referenceId, items } = req.body ?? {};
+      if (typeof userId !== "string" || !userId.trim()) {
+        res.status(400).json({ success: false, message: "USER_ID_REQUIRED" });
+        return;
+      }
+
       const orderItems = items.map(({ name, quantity, price }) => ({ name, quantity, price }));
       const total = orderItems.reduce((sum, { quantity, price }) => sum + quantity * price, 0);
       

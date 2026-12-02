@@ -3,7 +3,8 @@
   "version": "1.0.0",
   "description": "support rest api for interview tasks",
   "scripts": {
-    "start:docker": "nodemon $NODE_DEBUG_OPTION src/server.ts"
+    "start:docker": "nodemon $NODE_DEBUG_OPTION src/server.ts",
+    "test": "node --require ts-node/register --test test/OrdersController.test.ts"
   },
   "repository": {
     "type": "git",
