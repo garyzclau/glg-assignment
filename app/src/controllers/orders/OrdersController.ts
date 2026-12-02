@@ -4,6 +4,7 @@ import { Controller } from "../Controller";
 import { OrdersDatabase } from "../../databases/OrdersDatabase";
 import { getOrderStatus } from "../../definitions/enums/OrderStatus";
 import { OrderFactory } from "../../definitions/entities/Order";
+import { OrderDetails } from "../../definitions/entities/OrderDetails";
 import { SimpleQueueService } from "../../services/sqs/SimpleQueueService";
 
 const { SQS_ORDER_INTAKE_QUEUE_NAME } = process.env;
@@ -169,9 +170,20 @@ export class OrdersController extends Controller {
     *                referenceId:
     *                  type: string
     *                  description: The reference ID for the order.
-    *                amount:
-    *                  type: number
-    *                  description: The amount of the order.
+    *                items:
+    *                  type: array
+    *                  minItems: 1
+    *                  items:
+    *                    type: object
+    *                    properties:
+    *                      name:
+    *                        type: string
+    *                      quantity:
+    *                        type: integer
+    *                        minimum: 1
+    *                      price:
+    *                        type: number
+    *                        minimum: 0
     *      produces:
     *        - application/json
     *      responses:
@@ -184,14 +196,23 @@ export class OrdersController extends Controller {
     */
   public async createOrder(req: Request, res: Response): Promise<void> {
     try {
-      const { userId, referenceId, amount } = req.body;
+      const { userId, referenceId, items } = req.body;
+      const orderItems = items.map(({ name, quantity, price }) => ({ name, quantity, price }));
+      const total = orderItems.reduce((sum, { quantity, price }) => sum + quantity * price, 0);
+      
+      //should have helper methods for validating request and calculations
+      //ex. validate Ids, validateItems/validatePrice/Quantity, calculateTotalFromOrderItems
+      
+      
+      const amount = Number(total.toFixed(2));
+
       const existing = await OrdersDatabase.getOrderByReferenceId(referenceId);
       if (existing) {
         res.status(400).json({ success: false, message: "ORDER_ALREADY_EXISTS" });
         return;
       }
 
-      const order = OrderFactory.createOrder({ userId, referenceId, amount });
+      const order = OrderFactory.createOrder({ userId, referenceId, amount, items: orderItems });
       await OrdersDatabase.createOrder(order);
 
       await SimpleQueueService.sendMessage(SQS_ORDER_INTAKE_QUEUE_NAME, "Placing order from API", { orderId: order.orderId });

@@ -25,17 +25,13 @@ export class OrderIntakeInstance extends QueueInstance<OrderMessage> {
     const order = await OrdersDatabase.getOrderById(orderId);
 
     if (!order) throw new Error(`Order not found: ${orderId}`);
+    if (!order.details?.items) throw new Error(`Order ${orderId} is missing items`)
     if (order.status !== OrderStatus.PROCESSING) {
       this.logger.warn(`Order ${orderId} is not in PROCESSING state`);
       return;
     }
 
-    if (order.details) {
-      this.logger.warn(`Order ${orderId} already has details`);
-      return;
-    }
-
-    const details = OrderDetailsFactory.create();
+    const details = OrderDetailsFactory.create(order.details?.items);
     await OrdersDatabase.update(order.orderId, { details });
 
     this.logger.info(`Order ${orderId} details updated`);

@@ -20,7 +20,7 @@ export interface OrderDetails {
 }
 
 export class OrderDetailsFactory {
-  public static create(): OrderDetails {
+  public static create(items: OrderDetails["items"]): OrderDetails {
     const chance = new Chance();
 
     return {
@@ -35,11 +35,7 @@ export class OrderDetailsFactory {
           zip: chance.zip(),
         }
       },
-      items: Array.from({ length: chance.integer({ min: 1, max: 5 }) }, () => ({
-        name: chance.company(),
-        quantity: chance.integer({ min: 1, max: 10 }),
-        price: chance.floating({ min: 1, max: 100, fixed: 2 }),
-      }))
+      items
     }
   }
 }
