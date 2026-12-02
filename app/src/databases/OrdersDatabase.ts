@@ -1,8 +1,9 @@
 import {
-  DeleteItemCommand,
+  ConditionalCheckFailedException,
   GetItemCommand,
   PutItemCommand,
   ScanCommand,
+  UpdateItemCommand,
 } from "@aws-sdk/client-dynamodb";
 import { unmarshall, marshall } from "@aws-sdk/util-dynamodb";
 
@@ -99,15 +100,33 @@ export class OrdersDatabase {
     return response.Items[0] as Order;
   }
 
-  public static async deleteOrder(orderId: string): Promise<void> {
+  public static async deleteOrder(orderId: string): Promise<{ order: Order | null; updated: boolean }> {
     const client = DynamoService.getClient();
     if (!DYNAMO_TABLE_ORDERS) throw new Error("DYNAMO_TABLE_ORDERS is not defined");
 
-    const command = new DeleteItemCommand({
+    const command = new UpdateItemCommand({
       TableName: DYNAMO_TABLE_ORDERS,
       Key: { orderId: { S: orderId } },
+      ConditionExpression: "#status = :completed",
+      UpdateExpression: "SET #status = :cancelled, updatedAt = :updatedAt",
+      ExpressionAttributeNames: { "#status": "status" },
+      ExpressionAttributeValues: marshall({
+        ":completed": OrderStatus.COMPLETED,
+        ":cancelled": OrderStatus.CANCELLED,
+        ":updatedAt": Date.now(),
+      }),
+      ReturnValues: "ALL_NEW",
+      ReturnValuesOnConditionCheckFailure: "ALL_OLD",
     });
 
-    await client.send(command);
+    try {
+      const { Attributes } = await client.send(command);
+      return { order: Attributes ? unmarshall(Attributes) as Order : null, updated: true };
+    } catch (error) {
+      if (error instanceof ConditionalCheckFailedException) {
+        return { order: error.Item ? unmarshall(error.Item) as Order : null, updated: false };
+      }
+      throw error;
+    }
   }
 }

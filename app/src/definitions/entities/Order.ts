@@ -12,7 +12,7 @@ export interface Order {
   createdAt: number;
   updatedAt: number;
   receiptFilePath?: string;
-  details?: OrderDetails;
+  details?: OrderDetails | Pick<OrderDetails, "items">;
   completedAt?: number;
 }
 

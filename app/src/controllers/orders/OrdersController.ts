@@ -2,12 +2,11 @@ import { Request, Response } from "express";
 
 import { Controller } from "../Controller";
 import { OrdersDatabase } from "../../databases/OrdersDatabase";
-import { getOrderStatus } from "../../definitions/enums/OrderStatus";
+import { getOrderStatus, OrderStatus } from "../../definitions/enums/OrderStatus";
 import { OrderFactory } from "../../definitions/entities/Order";
-import { OrderDetails } from "../../definitions/entities/OrderDetails";
 import { SimpleQueueService } from "../../services/sqs/SimpleQueueService";
 
-const { SQS_ORDER_INTAKE_QUEUE_NAME } = process.env;
+const { SQS_ORDER_INTAKE_QUEUE_NAME, SQS_ORDER_CANCELLATION_QUEUE_NAME } = process.env;
 
 /**
  * @swagger
@@ -200,7 +199,7 @@ export class OrdersController extends Controller {
       const orderItems = items.map(({ name, quantity, price }) => ({ name, quantity, price }));
       const total = orderItems.reduce((sum, { quantity, price }) => sum + quantity * price, 0);
       
-      //should have helper methods for validating request and calculations
+      //if in prod, should technically have helper methods for validating request and calculations (OOP, single resp)
       //ex. validate Ids, validateItems/validatePrice/Quantity, calculateTotalFromOrderItems
       
       
@@ -253,19 +252,31 @@ export class OrdersController extends Controller {
     */
   public async deleteOrder(req: Request, res: Response): Promise<void> {
     try {
-      const { orderId } = req.body;
-      if (!orderId) {
+      const { orderId } = req.body ?? {};
+      if (typeof orderId !== "string" || !orderId.trim()) {
         res.status(400).json({ success: false, message: "ORDER_ID_REQUIRED" });
         return;
       }
 
-      const order = await OrdersDatabase.getOrderById(orderId);
+      const { order, updated } = await OrdersDatabase.deleteOrder(orderId);
       if (!order) {
         res.status(404).json({ success: false, message: "ORDER_NOT_FOUND" });
         return;
       }
 
-      await OrdersDatabase.deleteOrder(orderId);
+      if (order.status !== OrderStatus.CANCELLED) {
+        res.status(409).json({ success: false, message: "ORDER_NOT_COMPLETED" });
+        return;
+      }
+
+      if (updated) {
+        await SimpleQueueService.sendMessage(
+          SQS_ORDER_CANCELLATION_QUEUE_NAME,
+          "Email the customer about the cancellation",
+          { orderId }
+        );
+      }
+
       res.status(200).json({ success: true, order });
     }
     catch (error) {

@@ -17,6 +17,14 @@ export class EmailService {
       Your Company`;
   }
 
+  private static getCancellationBody(order: Order): string {
+    return `Dear ${order.details?.customer.name},
+      Your order ${order.orderId} has been cancelled.
+
+      Best regards,
+      Your Company`;
+  }
+
   public static async sendEmail({ order, receipt }: EmailParameters): Promise<void> {
     const transporter = nodemailer.createTransport({
       host: SMTP_HOST,
@@ -39,5 +47,25 @@ export class EmailService {
     };
 
     await transporter.sendMail(mailOptions);
+  }
+
+  public static async sendCancellationEmail(order: Order): Promise<void> {
+    const customer = order.details?.customer;
+    if (!customer?.email) throw new Error(`Order ${order.orderId} has no customer email`);
+
+    const transporter = nodemailer.createTransport({
+      host: SMTP_HOST,
+      port: Number(SMTP_PORT),
+      secure: false,
+    });
+
+    const cancelMailOptions = {
+      from: '"Your Company" <no-reply@yourcompany.com>',
+      to: customer.email,
+      subject: `Order Cancelled: ${order.orderId}`,
+      text: this.getCancellationBody(order),
+    };
+
+    await transporter.sendMail(cancelMailOptions);
   }
 }

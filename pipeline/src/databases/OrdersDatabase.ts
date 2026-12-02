@@ -23,13 +23,14 @@ interface DynamoUpdateParams {
 const { DYNAMO_TABLE_ORDERS } = process.env;
 
 export class OrdersDatabase {
-  public static async getOrderById(orderId: string): Promise<Order | null> {
+  public static async getOrderById(orderId: string, consistentRead = false): Promise<Order | null> {
     const client = DynamoService.getClient();
     if (!DYNAMO_TABLE_ORDERS) throw new Error("DYNAMO_TABLE_ORDERS is not defined");
 
     const command = new GetItemCommand({
       TableName: DYNAMO_TABLE_ORDERS,
       Key: { orderId: { S: orderId } },
+      ConsistentRead: consistentRead,
     });
 
     const response = await client.send(command);
